@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eco Guard - Aplikasi Peduli Lingkungan</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Poppins -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+    <style>
+        :root {
+            --color-primary: #2ecc71;
+            --color-light-green: #e9f7ef;
+            --color-text-dark: #2c3e50;
+            --color-text-light: #ecf0f1;
+        }
+
+        /* Default Light Mode Styles */
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f7f7f7;
+            color: var(--color-text-dark);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .header, .nav-tabs {
+            background-color: var(--color-primary);
+            color: white;
+        }
+        .card {
+            background-color: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .report-card {
+            background-color: var(--color-light-green);
+        }
+        .tab-button.active {
+            background-color: #27ae60; /* Darker primary */
+            border-bottom: 3px solid white;
+        }
+        /* Responsiveness for Map/Content on Desktop */
+        #app-container {
+            max-width: 900px; /* Lebar maksimal di desktop */
+            width: 100%;
+            margin: 0 auto;
+        }
+
+
+        /* Dark Mode Styles */
+        .dark body {
+            background-color: #121212;
+            color: var(--color-text-light);
+        }
+        .dark .header, .dark .nav-tabs {
+            background-color: #1a1a1a;
+            color: white;
+        }
+        .dark .card {
+            background-color: #1e1e1e;
+            box-shadow: 0 4px 6px -1px rgba(255, 255, 255, 0.05), 0 2px 4px -2px rgba(255, 255, 255, 0.05);
+        }
+        .dark .report-card {
+            background-color: #2c3e50;
+        }
+        .dark .input, .dark .textarea {
+            background-color: #333;
+            border-color: #555;
+            color: white;
+        }
+        .dark .tab-button.active {
+            background-color: #2c3e50;
+            border-bottom: 3px solid var(--color-primary);
+        }
+
+        /* Leaf Animation for Loading */
+        .leaf-loader {
+            width: 40px;
+            height: 40px;
+            position: relative;
+        }
+        .leaf {
+            width: 100%;
+            height: 100%;
+            background-color: var(--color-primary);
+            border-radius: 0 50% 50% 50%;
+            animation: grow 1.5s infinite ease-in-out alternate;
+            transform-origin: 0 100%;
+        }
+        @keyframes grow {
+            0% { transform: scale(0.3) rotate(0deg); opacity: 0.5; }
+            100% { transform: scale(1) rotate(45deg); opacity: 1; }
+        }
+        
+        #map { height: 200px; }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-white/90 dark:bg-black/90 z-50 flex flex-col items-center justify-center hidden">
+        <div class="leaf-loader mb-4">
+            <div class="leaf"></div>
+        </div>
+        <p class="text-lg font-semibold dark:text-white">Memuat Eco Guard...</p>
+    </div>
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="flex-grow flex items-center justify-center p-4">
+        <div class="card p-8 rounded-2xl w-full max-w-md text-center">
+            <h1 class="text-4xl font-extrabold text-green-600 mb-2">Eco Guard</h1>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Aplikasi Laporan & Edukasi Lingkungan</p>
+            
+            <!-- Login Form (Simulated) -->
+            <form id="login-form" class="space-y-4 mb-6">
+                <div>
+                    <input type="email" placeholder="Email (simulasi)" class="input w-full p-3 border border-gray-300 rounded-lg dark:border-gray-600 dark:bg-gray-700 dark:text-white focus:ring-green-500 focus:border-green-500" required>
+                </div>
+                <div>
+                    <input type="password" placeholder="Kata Sandi (simulasi)" class="input w-full p-3 border border-gray-300 rounded-lg dark:border-gray-600 dark:bg-gray-700 dark:text-white focus:ring-green-500 focus:border-green-500" required>
+                </div>
+                <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition duration-300 transform hover:scale-[1.01] shadow-lg shadow-green-500/50">
+                    Masuk
+                </button>
+            </form>
+            
+            <div class="relative flex items-center justify-center my-4">
+                <div class="flex-grow border-t border-gray-300 dark:border-gray-600"></div>
+                <span class="flex-shrink mx-4 text-gray-500 dark:text-gray-400 text-sm">ATAU</span>
+                <div class="flex-grow border-t border-gray-300 dark:border-gray-600"></div>
+            </div>
+
+            <button id="guest-login-button" class="w-full bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-white font-semibold py-3 rounded-xl transition duration-300 shadow-md">
+                Lanjutkan sebagai Tamu
+            </button>
+            
+            <p class="text-xs text-gray-400 mt-6">Akses Tamu memiliki batasan fitur.</p>
+        </div>
+    </div>
+
+    <!-- Main Application Content (Hidden until login) -->
+    <div id="app-container" class="min-h-screen flex flex-col hidden">
+        
+        <!-- Header -->
+        <header class="header p-4 shadow-lg flex justify-between items-center sticky top-0 z-20">
+            <!-- Tombol Home yang sekarang bisa diklik -->
+            <button id="home-button" class="text-2xl font-bold flex items-center p-1 rounded-lg hover:bg-white/10 transition-colors" aria-label="Kembali ke Lapor Cepat">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6m-6 0h.01"></path>
+                </svg>
+                Eco Guard
+            </button>
+            
+            <!-- Kontrol Aksi (Logout & Dark Mode) -->
+            <div class="flex items-center space-x-2">
+                <!-- Tombol Logout BARU -->
+                <button id="logout-button" class="p-2 rounded-full hover:bg-white/20 transition-colors hidden" aria-label="Keluar dari Aplikasi">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                    </svg>
+                </button>
+                
+                <!-- Tombol Dark Mode -->
+                <button id="dark-mode-toggle" class="p-2 rounded-full hover:bg-white/20 transition-colors" aria-label="Toggle Dark Mode">
+                    <!-- Moon Icon for Light Mode -->
+                    <svg id="moon-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                    </svg>
+                    <!-- Sun Icon for Dark Mode - hidden initially -->
+                    <svg id="sun-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="nav-tabs shadow-md sticky top-[68px] z-10">
+            <div class="flex justify-around text-sm font-semibold">
+                <button class="tab-button py-3 px-2 active w-full transition-colors" data-tab="lapor">Lapor Cepat</button>
+                <button class="tab-button py-3 px-2 w-full transition-colors" data-tab="edukasi">Edukasi</button>
+                <button class="tab-button py-3 px-2 w-full transition-colors" data-tab="agenda">Agenda</button>
+                <button class="tab-button py-3 px-2 w-full transition-colors" data-tab="riwayat">Riwayat</button>
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main class="flex-grow p-4 space-y-4">
+
+            <!-- Lapor Cepat Tab -->
+            <section id="lapor" class="tab-content">
+                <div class="card p-5 rounded-xl space-y-4">
+                    <h2 class="text-xl font-bold text-center text-green-700 dark:text-green-400">Laporkan Masalah Lingkungan</h2>
+                    
+                    <!-- Map Section -->
+                    <div id="map-container" class="rounded-lg overflow-hidden">
+                        <div id="map" class="h-48 w-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Peta interaktif (Leaflet.js) akan dimuat di sini.</p>
+                        </div>
+                    </div>
+
+                    <form id="report-form" class="space-y-4">
+                        <div>
+                            <label for="jenis" class="block text-sm font-medium mb-1">Jenis Laporan</label>
+                            <select id="jenis" class="input w-full p-2 border border-gray-300 rounded-lg dark:border-gray-600 dark:text-white" required>
+                                <option value="">Pilih Jenis Masalah</option>
+                                <option value="Sampah Liar">Sampah Liar</option>
+                                <option value="Polusi Udara">Polusi Udara</option>
+                                <option value="Kerusakan Fasilitas">Kerusakan Fasilitas</option>
+                                <option value="Pencemaran Air">Pencemaran Air</option>
+                                <option value="Lainnya">Lainnya</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="deskripsi" class="block text-sm font-medium mb-1">Deskripsi Masalah</label>
+                            <textarea id="deskripsi" rows="3" class="textarea w-full p-2 border border-gray-300 rounded-lg dark:border-gray-600 dark:text-white" placeholder="Jelaskan detail masalah (misal: Lokasi persis, dampak, dll.)" required></textarea>
+                        </div>
+                        <div>
+                            <label for="foto" class="block text-sm font-medium mb-1">Unggah Foto (Opsional)</label>
+                            <input type="file" id="foto" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100 dark:file:bg-gray-700 dark:file:text-green-400 dark:text-gray-400">
+                            <p class="text-xs text-red-500 mt-1">Catatan: Karena keterbatasan, foto tidak disimpan, hanya nama file saja.</p>
+                        </div>
+                        <div class="flex justify-between items-center text-sm text-gray-500 dark:text-gray-400">
+                            <p id="lokasi-display" class="italic">Lokasi: Mencari GPS...</p>
+                            <p id="tanggal-display">Tanggal: -</p>
+                        </div>
+                        <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl transition duration-300 transform hover:scale-[1.01] shadow-lg shadow-green-500/50">
+                            Kirim Laporan
+                        </button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- Edukasi Lingkungan Tab -->
+            <section id="edukasi" class="tab-content hidden">
+                <h2 class="text-2xl font-bold text-center mb-4 text-green-700 dark:text-green-400">Edukasi Lingkungan</h2>
+                <div class="space-y-4">
+                    
+                    <!-- Artikel 1: Daur Ulang -->
+                    <article class="card p-4 rounded-xl">
+                        <h3 class="font-semibold text-lg flex items-center text-green-600 dark:text-green-300">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2.1m15.357 2H15"></path>
+                            </svg>
+                            3R: Reduce, Reuse, Recycle
+                        </h3>
+                        <p class="text-sm mt-2 leading-relaxed">Pilah sampahmu! Reduksi adalah langkah pertama. Mulai bawa tas belanja sendiri dan hindari produk sekali pakai. Gunakan kembali botol plastik dan kemasan, dan pastikan sampah organik dikompos dan anorganik didaur ulang. Ini adalah kunci menuju lingkungan yang lebih bersih!</p>
+                    </article>
+
+                    <!-- Artikel 2: Penanaman Pohon -->
+                    <article class="card p-4 rounded-xl">
+                        <h3 class="font-semibold text-lg flex items-center text-green-600 dark:text-green-300">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            Manfaat Satu Pohon
+                        </h3>
+                        <p class="text-sm mt-2 leading-relaxed">Satu pohon dewasa dapat menyerap puluhan kilogram CO2 per tahun, menyediakan oksigen, dan mencegah banjir. Mulai tanam pohon di pekaranganmu atau bergabunglah dengan aksi penanaman komunitas!</p>
+                    </article>
+
+                    <!-- Ilustrasi Placeholder (Sekarang Interaktif) -->
+                    <div id="illustration-card" class="card p-4 rounded-xl flex justify-center bg-green-50 dark:bg-gray-800 cursor-pointer hover:shadow-lg transition duration-200">
+                        <img src="https://placehold.co/300x150/2ecc71/ffffff?text=Ilustrasi+Alam+Hijau" alt="Ilustrasi Flat Design Lingkungan" class="rounded-lg">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Agenda Bersih-Bersih Tab -->
+            <section id="agenda" class="tab-content hidden">
+                <h2 class="text-2xl font-bold text-center mb-4 text-green-700 dark:text-green-400">Agenda Bersih-Bersih & Gotong Royong</h2>
+                <div class="space-y-4">
+                    <div class="card p-4 rounded-xl">
+                        <p class="font-semibold text-green-600 dark:text-green-300">Sabtu, 14 Des 2024</p>
+                        <p class="text-lg font-bold">Aksi Bersih Sungai Ciliwung</p>
+                        <p class="text-sm mt-1">Lokasi: Bantarjati, Pintu Air 3. Waktu: 07.00 - 11.00 WIB. Disediakan sarapan ringan. <span class="text-xs font-medium text-red-500">(Notifikasi pengingat terkirim)</span></p>
+                        <!-- Tombol Gabung sekarang memiliki class dan data-attribute -->
+                        <button class="mt-2 text-xs font-semibold text-white bg-green-500 px-3 py-1 rounded-full hover:bg-green-600 join-agenda-btn" data-event-name="Aksi Bersih Sungai Ciliwung">Gabung</button>
+                    </div>
+                    <div class="card p-4 rounded-xl">
+                        <p class="font-semibold text-green-600 dark:text-green-300">Minggu, 22 Des 2024</p>
+                        <p class="text-lg font-bold">Penanaman 1000 Bibit Pohon</p>
+                        <p class="text-sm mt-1">Lokasi: Area Hutan Kota. Waktu: 08.00 - selesai. Bawa cangkul dan semangat!</p>
+                        <!-- Tombol Gabung sekarang memiliki class dan data-attribute -->
+                        <button class="mt-2 text-xs font-semibold text-white bg-green-500 px-3 py-1 rounded-full hover:bg-green-600 join-agenda-btn" data-event-name="Penanaman 1000 Bibit Pohon">Gabung</button>
+                    </div>
+                    <div class="card p-4 rounded-xl text-center bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                        <p>Ingin membuat agenda sendiri? Segera usulkan!</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Riwayat Laporan Tab -->
+            <section id="riwayat" class="tab-content hidden">
+                <h2 class="text-2xl font-bold text-center mb-4 text-green-700 dark:text-green-400">Riwayat Laporan Saya</h2>
+                <div id="report-list" class="space-y-3">
+                    <!-- Laporan akan di-inject di sini oleh JavaScript -->
+                    <div class="card p-4 rounded-xl text-center bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                        <p>Belum ada laporan yang tercatat. Mari laporkan masalah pertamamu!</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Modals for custom notifications (replacing alert/confirm) -->
+            <div id="modal-container" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center">
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-2xl w-11/12 max-w-sm transform transition-all duration-300 scale-95 opacity-0" id="message-modal">
+                    <h3 id="modal-title" class="text-xl font-bold mb-3 text-green-600 dark:text-green-400"></h3>
+                    <p id="modal-body" class="mb-4 dark:text-gray-300"></p>
+                    <button id="modal-close" class="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg w-full">Tutup</button>
+                </div>
+            </div>
+            
+        </main>
+
+        <!-- Footer for QR Code & Information (Hidden by default, can be toggled) -->
+        <footer class="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
+            <p>&copy; 2024 Eco Guard. Peduli Lingkungan Dimulai Dari Kita.</p>
+            <div id="qr-code-display" class="mt-2 p-2 border border-gray-300 dark:border-gray-700 inline-block rounded-lg">
+                <img src="https://placehold.co/100x100/2ecc71/ffffff?text=QR+Code" alt="QR Code Aplikasi" class="w-20 h-20">
+                <p class="text-xs mt-1">Pindai untuk Install/Akses</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <script>
+        // Global variables and setup
+        const LS_KEY = 'ecoGuardReports';
+        const defaultLocation = { lat: -6.2000, lng: 106.8167, name: 'Lokasi Default (Jakarta)' }; // Default to Jakarta
+        
+        let map;
+        let isLoggedIn = false; // State untuk melacak status login
+
+        // --- Utility Functions ---
+
+        /**
+         * Custom Modal Function (replaces alert/confirm)
+         * @param {string} title 
+         * @param {string} message 
+         */
+        function showModal(title, message) {
+            const modalContainer = document.getElementById('modal-container');
+            const modal = document.getElementById('message-modal');
+            
+            // Pastikan modal ada sebelum mencoba menggunakannya
+            if (!modalContainer || !modal) return;
+            
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-body').innerHTML = message; // Use innerHTML to allow tags
+            
+            modalContainer.classList.remove('hidden');
+            // Trigger animation
+            setTimeout(() => {
+                modal.classList.remove('scale-95', 'opacity-0');
+                modal.classList.add('scale-100', 'opacity-100');
+            }, 10);
+
+            document.getElementById('modal-close').onclick = () => {
+                modal.classList.remove('scale-100', 'opacity-100');
+                modal.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => {
+                    modalContainer.classList.add('hidden');
+                }, 300);
+            };
+        }
+
+        /**
+         * Simulates sending a notification 
+         * @param {string} body 
+         */
+        function showNotification(body) {
+            console.log(`[SIMULATED NOTIFICATION] ${body}`);
+            // Display a temporary toast or update a notification badge if available
+            showModal("Notifikasi Baru", body);
+        }
+
+        // --- Data Persistence (LocalStorage Simulation for Offline Mode) ---
+
+        /**
+         * Loads all reports from LocalStorage.
+         * @returns {Array} List of reports.
+         */
+        function loadReports() {
+            try {
+                const reports = localStorage.getItem(LS_KEY);
+                return reports ? JSON.parse(reports) : [];
+            } catch (e) {
+                console.error("Error loading reports from LocalStorage:", e);
+                return [];
+            }
+        }
+
+        /**
+         * Saves the list of reports to LocalStorage.
+         * @param {Array} reports 
+         */
+        function saveReports(reports) {
+            try {
+                localStorage.setItem(LS_KEY, JSON.stringify(reports));
+            } catch (e) {
+                console.error("Error saving reports to LocalStorage:", e);
+                showModal("Peringatan", "Gagal menyimpan data secara lokal. Memori perangkat mungkin penuh.");
+            }
+        }
+
+        // --- GPS and Map Logic ---
+
+        let currentCoords = defaultLocation;
+
+        function initMap() {
+            const mapElement = document.getElementById('map');
+            if (!mapElement) return; // Prevent map init if not on the main app screen
+
+            // Initialize Leaflet map
+            map = L.map('map').setView([currentCoords.lat, currentCoords.lng], 13);
+
+            // Add OpenStreetMap tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
+            // Add a marker for the current location
+            const marker = L.marker([currentCoords.lat, currentCoords.lng]).addTo(map)
+                .bindPopup("Lokasi Laporan Saat Ini")
+                .openPopup();
+            
+            // Handle map click to set new location
+            map.on('click', (e) => {
+                marker.setLatLng(e.latlng);
+                currentCoords = { lat: e.latlng.lat, lng: e.latlng.lng, name: `Lat: ${e.latlng.lat.toFixed(4)}, Lng: ${e.latlng.lng.toFixed(4)}` };
+                document.getElementById('lokasi-display').textContent = `Lokasi: ${currentCoords.name}`;
+                showModal("Lokasi Diperbarui", `Lokasi laporan telah diatur ke: ${currentCoords.name}`);
+            });
+        }
+
+        function getGeolocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        currentCoords = {
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude,
+                            name: `Lat: ${position.coords.latitude.toFixed(4)}, Lng: ${position.coords.longitude.toFixed(4)}`
+                        };
+                        document.getElementById('lokasi-display').textContent = `Lokasi: ${currentCoords.name}`;
+                        
+                        if (map) {
+                            map.setView([currentCoords.lat, currentCoords.lng], 13);
+                            L.marker([currentCoords.lat, currentCoords.lng]).addTo(map)
+                                .bindPopup("Lokasi Anda (Otomatis)")
+                                .openPopup();
+                        }
+                    },
+                    (error) => {
+                        console.warn('Geolocation error:', error);
+                        document.getElementById('lokasi-display').textContent = `Lokasi: ${defaultLocation.name} (Gagal dapat GPS)`;
+                        if (map) {
+                            map.setView([defaultLocation.lat, defaultLocation.lng], 13);
+                        }
+                        showModal("Peringatan GPS", "Gagal mendapatkan lokasi GPS. Menggunakan lokasi default.");
+                    }
+                );
+            } else {
+                document.getElementById('lokasi-display').textContent = `Lokasi: ${defaultLocation.name} (GPS tidak didukung)`;
+                if (map) {
+                    map.setView([defaultLocation.lat, defaultLocation.lng], 13);
+                }
+            }
+        }
+
+        // --- UI Rendering ---
+
+        function renderReports() {
+            const reports = loadReports();
+            const listElement = document.getElementById('report-list');
+            if (!listElement) return;
+
+            listElement.innerHTML = '';
+
+            if (reports.length === 0) {
+                listElement.innerHTML = `
+                    <div class="card p-4 rounded-xl text-center bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                        <p>Belum ada laporan yang tercatat. Mari laporkan masalah pertamamu!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            reports.sort((a, b) => b.timestamp - a.timestamp).forEach(report => {
+                const statusColor = report.status === 'Selesai' ? 'text-green-600 dark:text-green-300' :
+                                    report.status === 'Diproses' ? 'text-yellow-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400';
+                
+                const reportElement = document.createElement('div');
+                reportElement.className = 'report-card p-4 rounded-xl space-y-2 transition-transform hover:scale-[1.01]';
+                reportElement.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <p class="text-lg font-bold">${report.jenis}</p>
+                        <p class="font-semibold ${statusColor}">${report.status}</p>
+                    </div>
+                    <p class="text-sm dark:text-gray-300">${report.deskripsi.substring(0, 100)}...</p>
+                    <div class="text-xs text-gray-500 dark:text-gray-400">
+                        <p>Tanggal: ${new Date(report.tanggal).toLocaleDateString('id-ID')}</p>
+                        <p>Lokasi: ${report.lokasi.name}</p>
+                    </div>
+                `;
+                listElement.appendChild(reportElement);
+            });
+        }
+
+        // --- Auth Logic ---
+
+        function loginSuccess() {
+            isLoggedIn = true;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-container').classList.remove('hidden');
+            document.getElementById('logout-button').classList.remove('hidden'); // Tampilkan tombol Logout
+            
+            // Re-initialize app specific components only after login
+            initAppContent(); 
+        }
+        
+        /**
+         * Fungsi untuk menangani proses logout (simulasi).
+         */
+        function handleLogout() {
+            isLoggedIn = false;
+            document.getElementById('app-container').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('logout-button').classList.add('hidden'); // Sembunyikan tombol Logout
+            
+            // Opsional: Reset form atau status aplikasi
+            document.getElementById('report-form').reset();
+            
+            showModal("Berhasil Logout", "Anda telah berhasil keluar dari Eco Guard. Sampai jumpa lagi!");
+        }
+
+        function handleLoginFormSubmit(event) {
+            event.preventDefault();
+            // --- Simulated Login Logic ---
+            const email = event.target[0].value;
+            // Di sini Anda bisa menambahkan logika validasi email/password sungguhan
+            console.log(`Simulasi login dengan email: ${email}`);
+            
+            showModal("Selamat Datang!", `Berhasil masuk sebagai pengguna: ${email}. Selamatkan lingkungan hari ini!`);
+            loginSuccess();
+            // --- End Simulated Login Logic ---
+        }
+        
+        // --- Event Handlers ---
+
+        /**
+         * Central function to switch tabs
+         * @param {string} targetTab - The ID of the tab section to show (e.g., 'lapor')
+         */
+        function showTab(targetTab) {
+             // Update active button state
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.getAttribute('data-tab') === targetTab) {
+                    btn.classList.add('active');
+                }
+            });
+
+            // Show/hide content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                if (content.id === targetTab) {
+                    content.classList.remove('hidden');
+                } else {
+                    content.classList.add('hidden');
+                }
+            });
+
+            // Special handling for the map tab
+            if (targetTab === 'lapor' && map) {
+                // Must invalidateSize after changing visibility for Leaflet map to render correctly
+                setTimeout(() => {
+                    map.invalidateSize();
+                }, 100);
+            }
+        }
+        
+        function handleTabClick(event) {
+            const targetTab = event.target.getAttribute('data-tab');
+            if (!targetTab) return;
+
+            showTab(targetTab);
+        }
+
+        function handleHomeClick() {
+            // Logika Home: kembali ke tab 'lapor' (Lapor Cepat)
+            showTab('lapor');
+            showModal("Navigasi", "Kembali ke tab utama: Lapor Cepat.");
+        }
+
+        function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const form = event.target;
+            const newReport = {
+                id: Date.now(),
+                timestamp: Date.now(),
+                tanggal: new Date().toISOString(),
+                jenis: form.jenis.value,
+                deskripsi: form.deskripsi.value,
+                foto: form.foto.files.length > 0 ? form.foto.files[0].name : 'Tidak ada foto',
+                lokasi: currentCoords,
+                status: 'Diproses' // Initial status
+            };
+
+            const reports = loadReports();
+            reports.push(newReport);
+            saveReports(reports);
+
+            // Reset form and UI
+            form.reset();
+            document.getElementById('tanggal-display').textContent = `Tanggal: ${new Date().toLocaleDateString('id-ID')}`;
+            document.getElementById('lokasi-display').textContent = `Lokasi: ${currentCoords.name}`;
+
+            // Update Riwayat Laporan tab
+            renderReports();
+            
+            showModal("Laporan Terkirim!", "Terima kasih! Laporanmu ('" + newReport.jenis + "') telah kami terima dan akan segera diproses oleh tim Eco Guard. <span class='text-xs font-medium text-green-600 dark:text-green-400'>Laporan tersimpan secara lokal.</span>");
+            showNotification(`Laporan baru: ${newReport.jenis} berhasil dicatat.`);
+        }
+        
+        function toggleDarkMode() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('darkMode', isDark ? 'true' : 'false');
+
+            // Toggle icons
+            document.getElementById('moon-icon').classList.toggle('hidden', isDark);
+            document.getElementById('sun-icon').classList.toggle('hidden', !isDark);
+        }
+
+        /**
+         * Handler untuk tombol "Gabung" di Agenda.
+         * Menggunakan event delegation.
+         */
+        function handleJoinAgenda(event) {
+            const button = event.target.closest('.join-agenda-btn');
+            if (!button || button.disabled) return;
+
+            const eventName = button.getAttribute('data-event-name');
+            showModal("Bergabung ke Agenda", `Anda berhasil mendaftar untuk: <strong>${eventName}</strong>. Kami akan mengirimkan pengingat!`);
+            
+            // Perbarui tampilan tombol setelah bergabung
+            button.textContent = "Bergabung (√)";
+            button.disabled = true;
+            button.classList.remove('bg-green-500', 'hover:bg-green-600');
+            button.classList.add('bg-gray-500', 'cursor-not-allowed');
+        }
+
+        /**
+         * Handler untuk kartu ilustrasi di tab Edukasi.
+         * Memberikan umpan balik interaktif.
+         */
+        function handleIllustrationClick() {
+            showModal("Semangat Peduli Lingkungan!", "Teruslah bersemangat! Ilustrasi ini mewakili tujuan kita: alam yang sehat dan lestari.");
+        }
+
+
+        // --- Initialization ---
+        
+        // Function to initialize components that require being visible (like map)
+        function initAppContent() {
+            // Set Tanggal Saat Ini
+            const tanggalDisplay = document.getElementById('tanggal-display');
+            if (tanggalDisplay) {
+                tanggalDisplay.textContent = `Tanggal: ${new Date().toLocaleDateString('id-ID')}`;
+            }
+
+            // Inisialisasi Peta dan Geolocation
+            initMap();
+            getGeolocation();
+
+            // Muat dan Render Laporan
+            renderReports();
+
+            // Setup Event Listeners
+            // (Semua tombol di bawah ini sudah tersinkronisasi)
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.addEventListener('click', handleTabClick);
+            });
+            const reportForm = document.getElementById('report-form');
+            if (reportForm) {
+                reportForm.addEventListener('submit', handleFormSubmit);
+            }
+            
+            // Home Button Handler
+            const homeButton = document.getElementById('home-button');
+            if (homeButton) {
+                homeButton.addEventListener('click', handleHomeClick);
+            }
+            
+            // Logout Button Handler BARU
+            const logoutButton = document.getElementById('logout-button');
+            if (logoutButton) {
+                logoutButton.onclick = handleLogout; 
+            }
+            
+            document.getElementById('dark-mode-toggle').addEventListener('click', toggleDarkMode);
+            
+            // Agenda Join Button Handler (menggunakan event delegation pada bagian agenda)
+            const agendaSection = document.getElementById('agenda');
+            if (agendaSection) {
+                agendaSection.addEventListener('click', handleJoinAgenda);
+            }
+            
+            // Edukasi Illustration Card Handler
+            const illustrationCard = document.getElementById('illustration-card');
+            if (illustrationCard) {
+                illustrationCard.addEventListener('click', handleIllustrationClick);
+            }
+        }
+        
+        
+        function initializeApp() {
+            // 1. Tampilkan Layar Loading
+            const loadingOverlay = document.getElementById('loading-overlay');
+            loadingOverlay.classList.remove('hidden');
+            
+            // 2. Setup Dark Mode (Apply before login screen is shown)
+            const isDarkMode = localStorage.getItem('darkMode') === 'true' || 
+                               (window.matchMedia('(prefers-color-scheme: dark)').matches && localStorage.getItem('darkMode') !== 'false');
+            if (isDarkMode) {
+                document.documentElement.classList.add('dark');
+                // Ensure icons are set correctly for the initial state
+                document.getElementById('moon-icon').classList.add('hidden');
+                document.getElementById('sun-icon').classList.remove('hidden');
+            }
+
+            // 3. Setup Login Event Listeners (Sudah tersinkronisasi)
+            document.getElementById('login-form').addEventListener('submit', handleLoginFormSubmit);
+            document.getElementById('guest-login-button').addEventListener('click', () => {
+                showModal("Mode Tamu", "Anda masuk sebagai Tamu. Laporan yang dibuat akan tetap disimpan secara lokal.");
+                loginSuccess();
+            });
+
+            // 4. Sembunyikan Layar Loading setelah penundaan singkat
+            setTimeout(() => {
+                loadingOverlay.classList.add('hidden');
+            }, 800);
+            
+            // App state starts at login screen. initAppContent is called only after loginSuccess.
+        }
+
+        window.onload = initializeApp;
+    </script>
+</body>
+</html>
